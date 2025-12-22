@@ -1,6 +1,24 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pyd    greetings = {"hello", "hi", "salut", "bonjour", "hey"}
+    thanks    = {"thanks", "merci"}
+    okays     = {"ok", "d'accord", "daccord"}
+
+    if _is_in(user_text, greetings):
+        return "Bonjour! Comment puis-je vous aider? 😊"
+    if _is_in(user_text, thanks):
+        return "De rien!"
+    if _is_in(user_text, okays):
+        return "D'accord!"
+
+
+    query_vec = tf_idf(cleanup(user_text).split())
+    if not question_vecs:
+        return "Désolé, la base de données est vide."
+    
+    sims = [cosine(query_vec, qv) for qv in question_vecs]
+    best_idx = max(range(len(sims)), key=sims.__getitem__)
+    best_sim = sims[best_idx]eModel
 import pandas as pd
 import re, string, unicodedata, pathlib, math
 from collections import Counter, defaultdict
@@ -36,20 +54,27 @@ app.add_middleware(
 )
 
 # ========== Load Dataset ==========
-data = pd.read_csv("Filtered_Questions_and_Responses.csv")
-data = data.rename(columns={"Réponse": "Answer"})
-data["Class"] = range(len(data))
+try:
+    data = pd.read_csv("Filtered_Questions_and_Responses.csv", encoding='utf-8')
+    data = data.rename(columns={"Réponse": "Answer"})
+    data["Class"] = range(len(data))
+except FileNotFoundError:
+    print("Erreur: Fichier CSV non trouvé!")
+    raise
+except Exception as e:
+    print(f"Erreur lors de la lecture du CSV: {e}")
+    raise
 
 # ========== Text Preprocessing ==========
-STOPWORDS_EN = set(stopwords.words("english"))
-stemmer = SnowballStemmer("english")
+STOPWORDS_FR = set(stopwords.words("french"))
+stemmer = SnowballStemmer("french")
 
 def cleanup(text: str) -> str:
     text = unicodedata.normalize("NFKC", text.lower())
     text = re.sub(r"http\S+|www\.\S+", " ", text)
     text = text.translate(str.maketrans("", "", string.digits + string.punctuation))
     tokens = re.findall(r"\b\w+\b", text, flags=re.UNICODE)
-    tokens = [stemmer.stem(t) for t in tokens if t not in STOPWORDS_EN]
+    tokens = [stemmer.stem(t) for t in tokens if t not in STOPWORDS_FR]
     return " ".join(tokens)
 
 docs_tokens = [cleanup(q).split() for q in data["Question"]]
@@ -63,6 +88,8 @@ for tokens in docs_tokens:
 idf = {tok: math.log(N / df[tok]) for tok in df}
 
 def tf_idf(tokens):
+    if not tokens:
+        return {}
     tf = Counter(tokens)
     tot = len(tokens)
     return {tok: (cnt / tot) * idf[tok] for tok, cnt in tf.items() if tok in idf}
@@ -77,8 +104,9 @@ def cosine(vec1: dict, vec2: dict) -> float:
     return 0.0 if norm1 == 0 or norm2 == 0 else num / (norm1 * norm2)
 
 def _is_in(text: str, phrases) -> bool:
-    txt = text.translate(str.maketrans("", "", string.punctuation)).lower()
-    return txt in phrases
+    txt_clean = text.translate(str.maketrans("", "", string.punctuation)).lower()
+    tokens = txt_clean.split()
+    return any(token in phrases for token in tokens)
 
 def get_response(user_text: str) -> str:
     if user_text.lower() == "bye":
